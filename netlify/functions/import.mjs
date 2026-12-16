@@ -97,6 +97,33 @@ const meta = (html, name) => decode((html.match(new RegExp(`<meta[^>]+(?:propert
   html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${name}["']`, "i")) || [])[1] || "");
 const lines = html => decode(String(html).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/[ \t]+\n/g, "\n").trim();
 
+// Shared AI chats (Gemini, ChatGPT, Claude, Copilot, Perplexity): the conversation is usually not in the page's
+// visible HTML but in data inside its scripts, so read the long text strings found there as well.
+function chatOf(u) {
+  const h = u.hostname.replace(/^www\./, "");
+  if (/^share\.gemini\.google$|^g\.co$/.test(h) || (h === "gemini.google.com" && /^\/share\//.test(u.pathname))) return "Gemini";
+  if (/^(chatgpt\.com|chat\.openai\.com)$/.test(h) && /^\/share\//.test(u.pathname)) return "ChatGPT";
+  if (h === "claude.ai" && /^\/share\//.test(u.pathname)) return "Claude";
+  if (/^(copilot\.microsoft\.com|perplexity\.ai)$/.test(h)) return h.startsWith("copilot") ? "Copilot" : "Perplexity";
+  return null;
+}
+function chatText(html) {
+  const seen = new Set(), out = [];
+  const add = t => { t = String(t || "").replace(/\s+\n/g, "\n").trim(); if (t.length >= 40 && /\p{L}{3}/u.test(t) && !seen.has(t)) { seen.add(t); out.push(t); } };
+  add(pageText(html).text);
+  for (const [, body] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+    // String literals, possibly escaped more than once (data inside JSON inside JavaScript).
+    for (const [lit] of body.matchAll(/"(?:[^"\\]|\\.){40,}"/g)) {
+      let t = lit;
+      for (let i = 0; i < 3 && /^"/.test(t); i++) { try { t = JSON.parse(t); } catch { break; } }
+      if (typeof t !== "string") continue;
+      if (/^[\w+/=.-]+$/.test(t) || /^https?:\/\/\S+$/.test(t) || /function\s*\(|=>|\{\s*"|[{};]\s*\w+\s*[:=]/.test(t.slice(0, 200))) continue; // ids, links, code, JSON
+      add(t);
+    }
+  }
+  return out.join("\n\n---\n\n").slice(0, MAX_TEXT_CHARS);
+}
+
 function platformOf(u) {
   const h = u.hostname.replace(/^(www\.|m\.)/, "");
   if (/(^|\.)instagram\.com$/.test(h)) return "instagram";
@@ -494,6 +521,20 @@ export default async (req) => {
     const url = checkUrl(body.url);
     const platform = platformOf(url);
     if (platform) return await reply(await fromVideo(url, platform, categories), { source: url.href });
+    const chat = chatOf(url);
+    if (chat) {
+      const setup = geminiSetup();
+      if (!setup) throw new ImportError("needs_ai");
+      const text = chatText(await fetchPage(url, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"));
+      if (text.length < 80) throw new ImportError("chat_unreadable", `${chat}: the shared page has no readable text`);
+      let found;
+      try {
+        found = await withGemini(setup, `This is a conversation shared from ${chat}: someone asked an AI assistant for a recipe. ` +
+          "Take the recipe from the assistant's answers. If the conversation changed the recipe along the way, use the final version. " +
+          "Ignore page menus, buttons and legal text.\n\n" + text, categories, { multi: true });
+      } catch (e) { if (e instanceof ImportError && e.message === "no_recipe") throw new ImportError("chat_unreadable", `${chat}: no recipe in the shared text`); throw e; }
+      return await reply(found, { source: url.href });
+    }
     const html = await fetchPage(url);
     const data = findRecipeData(html);
     const setup = geminiSetup();
