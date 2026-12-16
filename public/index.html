@@ -901,7 +901,7 @@ function openForm(r){
   const isNew=!r||!r.id; const fromLink=isNew&&!!(r&&r.title); r=r||{};
   const catOpts=allCats().map(c=>`<option ${c===r.category?"selected":""}>${esc(c)}</option>`).join("")+`<option value="__new">קטגוריה חדשה…</option>`;
   const linkUI=isNew&&!fromLink?`<div class="callout link-box"><div class="f"><label for="fUrl">הוספה מלינק</label>
-      <span class="hint">מדביקים לינק לדף מתכון, לרילז (אינסטגרם, טיקטוק, יוטיוב, פייסבוק) או לשיחה משותפת עם Gemini או ChatGPT, והספר שולף את המתכון, ממלא את השדות ובוחר קטגוריה. אחר כך רק בודקים ושומרים.</span>
+      <span class="hint">מדביקים לינק לדף מתכון, לרילז (אינסטגרם, טיקטוק, יוטיוב, פייסבוק) או לשיחה משותפת עם ChatGPT, והספר שולף את המתכון, ממלא את השדות ובוחר קטגוריה. אחר כך רק בודקים ושומרים.</span>
       <div class="linkrow"><input id="fUrl" type="url" dir="ltr" inputmode="url" placeholder="https://… או לינק לרילז" autocomplete="off"><button class="btn" id="readUrl" type="button">קרא את המתכון</button></div>
       <span id="uMsg" class="hint live" aria-live="polite"></span></div></div>
     <div class="callout link-box scan-box"><div class="f"><span class="lbl-like">סריקה מתמונה</span>
@@ -949,6 +949,8 @@ function openForm(r){
     const read=async()=>{
       const url=$("#fUrl").value.trim();
       if(!url){$("#uMsg").textContent="הדביקו קודם לינק למתכון.";return;}
+      if(/^https?:\/\/(share\.gemini\.google|gemini\.google\.com\/share|g\.co\/gemini)/i.test(url)){
+        $("#uMsg").textContent=IMPORT_ERRORS.chat_gemini;$("#fPaste").scrollIntoView({behavior:"smooth",block:"center"});$("#fPaste").focus({preventScroll:true});return;}
       $("#readUrl").disabled=true;$("#uMsg").textContent="קורא את המתכון…";
       try{got(await api("POST",{url,categories:allCats()},null,"/api/import"));}
       catch(err){$("#readUrl").disabled=false;$("#uMsg").textContent=err.message;}
@@ -1040,7 +1042,7 @@ function openBatch(){
 
 /* Talking to the site's API. The family password travels in a header; a 401 sends the viewer back to the login screen. */
 const IMPORT_ERRORS={bad_url:"זה לא נראה כמו לינק לאתר. בדקו שהוא מתחיל ב-https://",fetch_failed:"לא הצלחתי לפתוח את הדף. בדקו את הלינק, או מלאו את המתכון בעצמכם.",
-  no_recipe:"לא מצאתי מתכון בדף הזה.",needs_ai:"האתר הזה לא מסמן את המתכון בצורה שאפשר לקרוא אוטומטית. מלאו אותו בעצמכם.",short_text:"הטקסט קצר מדי. הדביקו את כל המתכון.",needs_ai_fill:"השלמת כמויות צריכה את Gemini, והוא עוד לא מחובר לאתר.",still_foreign:"Gemini החזיר את המתכון שוב באנגלית. נסו שוב בעוד רגע.",chat_unreadable:"לא הצלחתי לקרוא את השיחה מהלינק. פתחו את השיחה, העתיקו את התשובה עם המתכון והדביקו אותה ב״הדבקת טקסט״.",overloaded:"Gemini עמוס כרגע אצל גוגל (זה זמני). נסו שוב בעוד כמה דקות.",needs_ai_translate:"תרגום צריך את Gemini, והוא עוד לא מחובר לאתר.",no_ingredients:"אין במתכון מצרכים להשלים להם כמויות.",bad_image:"לא הצלחתי לקרוא את התמונה. נסו תמונה אחרת (JPG או PNG).",needs_ai_scan:"סריקה מתמונה צריכה את Gemini, והוא עוד לא מחובר לאתר.",no_recipe_image:"לא מצאתי מתכון בתמונה. נסו לצלם מקרוב יותר, עם תאורה טובה וכשכל הטקסט בתוך התמונה.",no_caption:"לא הצלחתי לקרוא את הכיתוב של הסרטון. אם הוא פרטי או שהאתר חסם את הקריאה, העתיקו את הכיתוב מהאפליקציה והדביקו אותו בשדות בעצמכם.",busy:"הקריאה האוטומטית הגיעה למכסה היומית החינמית. נסו שוב מחר, או מלאו את המתכון בעצמכם.",read_failed:"לא הצלחתי לקרוא את המתכון. נסו שוב, או מלאו אותו בעצמכם."};
+  no_recipe:"לא מצאתי מתכון בדף הזה.",needs_ai:"האתר הזה לא מסמן את המתכון בצורה שאפשר לקרוא אוטומטית. מלאו אותו בעצמכם.",short_text:"הטקסט קצר מדי. הדביקו את כל המתכון.",needs_ai_fill:"השלמת כמויות צריכה את Gemini, והוא עוד לא מחובר לאתר.",still_foreign:"Gemini החזיר את המתכון שוב באנגלית. נסו שוב בעוד רגע.",chat_gemini:"לינק לשיחה ב-Gemini אי אפשר לקרוא מבחוץ: גוגל טוענת את השיחה רק בתוך הדפדפן. פתחו את השיחה, לחצו על כפתור ההעתקה שמתחת לתשובה עם המתכון, והדביקו ב״הדבקת טקסט״ כאן למטה.",chat_unreadable:"לא הצלחתי לקרוא את השיחה מהלינק. פתחו את השיחה, העתיקו את התשובה עם המתכון והדביקו אותה ב״הדבקת טקסט״.",overloaded:"Gemini עמוס כרגע אצל גוגל (זה זמני). נסו שוב בעוד כמה דקות.",needs_ai_translate:"תרגום צריך את Gemini, והוא עוד לא מחובר לאתר.",no_ingredients:"אין במתכון מצרכים להשלים להם כמויות.",bad_image:"לא הצלחתי לקרוא את התמונה. נסו תמונה אחרת (JPG או PNG).",needs_ai_scan:"סריקה מתמונה צריכה את Gemini, והוא עוד לא מחובר לאתר.",no_recipe_image:"לא מצאתי מתכון בתמונה. נסו לצלם מקרוב יותר, עם תאורה טובה וכשכל הטקסט בתוך התמונה.",no_caption:"לא הצלחתי לקרוא את הכיתוב של הסרטון. אם הוא פרטי או שהאתר חסם את הקריאה, העתיקו את הכיתוב מהאפליקציה והדביקו אותו בשדות בעצמכם.",busy:"הקריאה האוטומטית הגיעה למכסה היומית החינמית. נסו שוב מחר, או מלאו את המתכון בעצמכם.",read_failed:"לא הצלחתי לקרוא את המתכון. נסו שוב, או מלאו אותו בעצמכם."};
 async function api(method,body,id,path="/api/recipes"){
   let res;
   try{res=await fetch(path+(id?`?id=${encodeURIComponent(id)}`:""),{method,headers:{"x-family-password":PW,...(body?{"content-type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});}

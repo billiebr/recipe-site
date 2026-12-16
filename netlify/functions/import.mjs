@@ -522,6 +522,8 @@ export default async (req) => {
     const platform = platformOf(url);
     if (platform) return await reply(await fromVideo(url, platform, categories), { source: url.href });
     const chat = chatOf(url);
+    // A shared Gemini page holds only the app's shell: the conversation is loaded later in the browser.
+    if (chat === "Gemini") throw new ImportError("chat_gemini");
     if (chat) {
       const setup = geminiSetup();
       if (!setup) throw new ImportError("needs_ai");
