@@ -18,6 +18,9 @@ function clean(input, prev = {}) {
     if (typeof input[f] === "boolean") r[f] = input[f];
     else if (typeof prev[f] === "boolean") r[f] = prev[f];
   }
+  // tags: a list of short labels (occasions, people), or left out to keep the saved ones.
+  if (Array.isArray(input.tags)) r.tags = [...new Set(input.tags.map(t => plainHebrew(t).slice(0, 40).trim()).filter(Boolean))].slice(0, 20);
+  else if (Array.isArray(prev.tags)) r.tags = prev.tags;
   // photo: a stored photo id, "" to remove it, or left out to keep the saved one.
   if (typeof input.photo === "string" && (input.photo === "" || PHOTO_ID.test(input.photo))) { if (input.photo) r.photo = input.photo; }
   else if (prev.photo) r.photo = prev.photo;
