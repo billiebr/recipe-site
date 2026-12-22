@@ -196,12 +196,12 @@ img{max-width:100%}
 .chip.tag-chip.on{border-style:solid}
 .tag{font-size:.78rem;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--c);color:var(--t)}
 .meta span.tag{background:var(--c);border-radius:999px}
-.tag-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:18px}
-.tag-row .tg{display:inline-flex;align-items:center;min-height:38px;padding:5px 15px;border-radius:999px;border:2px dashed var(--c);background:transparent;color:var(--ink);font-weight:800;cursor:pointer;transition:background .15s,color .15s}
+.tag-row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:-6px 0 16px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tag-row::-webkit-scrollbar{display:none}
+.tag-row .tg{flex:none;display:inline-flex;align-items:center;min-height:28px;padding:2px 7px;border-radius:999px;border:1.5px dashed var(--c);background:transparent;color:var(--ink);font-size:.74rem;font-weight:800;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
 .tag-row .tg.on{background:var(--c);color:var(--t);border-style:solid}
-.tag-row .tg.on::before{content:"✓";margin-inline-end:6px}
 .tag-row .tg:disabled{cursor:progress}
-.tag-row .hint{flex-basis:100%}
+.tag-msg{display:block;margin:-10px 0 12px}
 .chip.fav svg{width:1em;height:1em;fill:currentColor}
 .star-badge{position:absolute;top:10px;left:12px;width:30px;height:30px;border-radius:50%;background:var(--t);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 .star-badge svg{width:19px;height:19px;fill:#e0a400}
@@ -708,7 +708,7 @@ function openRecipe(id){
       <button class="star-btn ${r.fav?"on":""}" id="fav" type="button" aria-pressed="${!!r.fav}" aria-label="${r.fav?"הסרה מהמועדפים":"הוספה למועדפים"}" title="${r.fav?"הסרה מהמועדפים":"הוספה למועדפים"}">${STAR}</button>
       <span class="lbl">${esc(r.category||"שונות")}</span><h2${isVegan(r)?' class="vegan" title="טבעוני"':""}>${esc(r.title)}</h2>${r.author?`<div class="byline">מאת ${esc(r.author)}</div>`:""}</div>
     <div class="inner" style="--cat:${bg}">
-      <div class="tag-row" role="group" aria-label="תגיות"><span class="lbl-like">תגיות:</span>${tagButtons(r)}<span id="tagMsg" class="hint live" aria-live="polite"></span></div>
+      <div class="tag-row" role="group" aria-label="תגיות">${tagButtons(r)}</div><span id="tagMsg" class="hint live tag-msg" aria-live="polite"></span>
       ${r.intro?`<p class="intro">${esc(r.intro)}</p>`:""}
       <div class="facts">${fact("זמן",r.time)}${fact("כמות",r.servings)}${fact("מצרכים",(r.ingredients||[]).filter(t=>!/[:：]$/.test(t)).length||"")}</div>
       <div class="recipe-body">
