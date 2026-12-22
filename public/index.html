@@ -196,18 +196,12 @@ img{max-width:100%}
 .chip.tag-chip.on{border-style:solid}
 .tag{font-size:.78rem;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--c);color:var(--t)}
 .meta span.tag{background:var(--c);border-radius:999px}
-.sheet .head .tags{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.sheet .head .tags .tag{box-shadow:0 1px 4px rgba(0,0,0,.18)}
-.tag-pick{border:0;margin:0;padding:0;min-width:0}
-.tag-pick legend{font-weight:800;font-size:.92rem;padding:0;margin-bottom:5px}
-.tag-pick legend small{font-weight:600;color:var(--muted)}
-.tag-pick .opts{display:flex;flex-wrap:wrap;gap:8px}
-.tag-pick label{position:relative}
-.tag-pick input{position:absolute;opacity:0;width:1px;height:1px}
-.tag-pick span{display:inline-flex;align-items:center;min-height:40px;padding:6px 16px;border-radius:999px;border:2px dashed var(--c);font-weight:800;cursor:pointer;transition:background .15s,color .15s}
-.tag-pick input:checked+span{background:var(--c);color:var(--t);border-style:solid}
-.tag-pick input:checked+span::before{content:"✓";margin-inline-end:6px}
-.tag-pick input:focus-visible+span{outline:3px solid var(--lemon);outline-offset:2px}
+.tag-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:18px}
+.tag-row .tg{display:inline-flex;align-items:center;min-height:38px;padding:5px 15px;border-radius:999px;border:2px dashed var(--c);background:transparent;color:var(--ink);font-weight:800;cursor:pointer;transition:background .15s,color .15s}
+.tag-row .tg.on{background:var(--c);color:var(--t);border-style:solid}
+.tag-row .tg.on::before{content:"✓";margin-inline-end:6px}
+.tag-row .tg:disabled{cursor:progress}
+.tag-row .hint{flex-basis:100%}
 .chip.fav svg{width:1em;height:1em;fill:currentColor}
 .star-badge{position:absolute;top:10px;left:12px;width:30px;height:30px;border-radius:50%;background:var(--t);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 .star-badge svg{width:19px;height:19px;fill:#e0a400}
@@ -712,8 +706,9 @@ function openRecipe(id){
   const fact=(k,v)=>v?`<div><small>${k}</small><b>${esc(v)}</b></div>`:"";
   shell(`<div class="head${r.photo?" has-photo":""}" style="${headVars(r.category)}${photoStyle(r,false)}"><span class="glyph" aria-hidden="true">${esc(initial(r.title))}</span>
       <button class="star-btn ${r.fav?"on":""}" id="fav" type="button" aria-pressed="${!!r.fav}" aria-label="${r.fav?"הסרה מהמועדפים":"הוספה למועדפים"}" title="${r.fav?"הסרה מהמועדפים":"הוספה למועדפים"}">${STAR}</button>
-      <span class="lbl">${esc(r.category||"שונות")}</span><h2${isVegan(r)?' class="vegan" title="טבעוני"':""}>${esc(r.title)}</h2>${r.author?`<div class="byline">מאת ${esc(r.author)}</div>`:""}${tagsOf(r).length?`<div class="tags">${tagPills(r)}</div>`:""}</div>
+      <span class="lbl">${esc(r.category||"שונות")}</span><h2${isVegan(r)?' class="vegan" title="טבעוני"':""}>${esc(r.title)}</h2>${r.author?`<div class="byline">מאת ${esc(r.author)}</div>`:""}</div>
     <div class="inner" style="--cat:${bg}">
+      <div class="tag-row" role="group" aria-label="תגיות"><span class="lbl-like">תגיות:</span>${tagButtons(r)}<span id="tagMsg" class="hint live" aria-live="polite"></span></div>
       ${r.intro?`<p class="intro">${esc(r.intro)}</p>`:""}
       <div class="facts">${fact("זמן",r.time)}${fact("כמות",r.servings)}${fact("מצרכים",(r.ingredients||[]).filter(t=>!/[:：]$/.test(t)).length||"")}</div>
       <div class="recipe-body">
@@ -865,6 +860,7 @@ function openRecipe(id){
       openForm({...r,title:he.title,intro:he.intro,servings:he.servings,time:he.time,ingredients:he.ingredients,steps:he.steps,notes:he.notes,_translated:true});}
     catch(err){$("#trAmt").disabled=false;$("#trMsg").textContent=err.message;}
   };
+  document.querySelectorAll(".tag-row .tg").forEach(b=>b.onclick=()=>toggleTag(r,b.dataset.tag));
   $("#edit").onclick=()=>openForm(r);
   $("#del").onclick=async()=>{
     if(!await confirmBox(`בטוח מוחקים את ״${r.title}״?`,"המתכון יימחק מהספר לכל המשפחה, ואי אפשר לשחזר אותו.","כן, למחוק"))return;
@@ -884,6 +880,21 @@ async function toggleFav(r){
     Object.assign(r,index(recipe));render();
   }catch(e){paint(!next);alertSoft(e.message);}
   finally{btn.disabled=false;}
+}
+/* Tags: tapped on the recipe page and saved at once, no edit form needed. */
+function tagButtons(r){return allTags().map(t=>{const[bg,fg]=tagStyle(t),on=tagsOf(r).includes(t);
+  return `<button type="button" class="tg ${on?"on":""}" data-tag="${esc(t)}" aria-pressed="${on}" style="--c:${bg};--t:${fg}">${esc(t)}</button>`;}).join("");}
+async function toggleTag(r,t){
+  const btns=[...document.querySelectorAll(".tag-row .tg")],btn=btns.find(b=>b.dataset.tag===t);
+  const before=tagsOf(r),on=!before.includes(t),next=on?[...before,t]:before.filter(x=>x!==t);
+  const paint=v=>{btn.classList.toggle("on",v);btn.setAttribute("aria-pressed",v);};
+  paint(on);btns.forEach(b=>b.disabled=true);$("#tagMsg").textContent="";
+  try{
+    const {_t,_all,...plain}=r;
+    const {recipe}=await api("POST",{...plain,tags:next});
+    Object.assign(r,index(recipe));render();
+  }catch(e){paint(!on);$("#tagMsg").textContent=e.message||"השמירה נכשלה. נסו שוב.";}
+  finally{btns.forEach(b=>b.disabled=false);}
 }
 function alertSoft(msg){const m=$("#keepMsg");if(m)m.textContent=msg;}
 /* Shopping list for Google Keep. Keep has no web API, so on phones the list goes through the
@@ -956,9 +967,6 @@ function openForm(r){
       <label><input type="radio" name="vegan" id="fVeganYes" class="v" value="1" ${(r.title||r.id)&&isVegan(r)?"checked":""}><span><i class="leaf" aria-hidden="true"></i>טבעוני</span></label>
       <label><input type="radio" name="vegan" id="fVeganNo" value="0" ${(r.title||r.id)&&isVegan(r)?"":"checked"}><span>לא טבעוני</span></label>
     </div></fieldset>
-    <fieldset class="tag-pick"><legend>תגיות <small>(אפשר כמה)</small></legend><div class="opts">
-      ${allTags().map(t=>{const[bg,fg]=tagStyle(t);return `<label style="--c:${bg};--t:${fg}"><input type="checkbox" name="tag" value="${esc(t)}" ${tagsOf(r).includes(t)?"checked":""}><span>${esc(t)}</span></label>`;}).join("")}
-    </div></fieldset>
     <div class="f"><span class="lbl-like">תמונה</span>
       <div class="photo-field"><div class="photo-prev" id="fPhotoPrev"${r.photo?` style="background-image:url('${photoUrl(r.photo,true)}')"`:""}>${r.photo?"":CAM}</div>
         <div class="photo-btns"><label class="btn ghost" for="fPhoto">${r.photo?"החלפת תמונה":"העלאת תמונה"}</label><input type="file" id="fPhoto" accept="image/*" hidden>
@@ -1027,7 +1035,7 @@ function openForm(r){
     e.preventDefault();
     const c=$("#fCat").value==="__new"?$("#fCatNew").value.trim()||"שונות":$("#fCat").value;
     const data={id:r.id,title:$("#fTitle").value.trim(),category:c,time:$("#fTime").value.trim(),servings:$("#fServ").value.trim(),author:$("#fAuthor").value.trim(),
-      source:$("#fSrc").value.trim(),intro:$("#fIntro").value.trim(),ingredients:lines($("#fIng").value),steps:lines($("#fSteps").value),notes:$("#fNotes").value.trim(),vegan:$("#fVeganYes").checked,tags:[...document.querySelectorAll('#mf input[name=tag]:checked')].map(i=>i.value),createdAt:r.createdAt};
+      source:$("#fSrc").value.trim(),intro:$("#fIntro").value.trim(),ingredients:lines($("#fIng").value),steps:lines($("#fSteps").value),notes:$("#fNotes").value.trim(),vegan:$("#fVeganYes").checked,createdAt:r.createdAt};
     $("#save").disabled=true;$("#sMsg").textContent="";
     try{
       if(picked){$("#sMsg").textContent="מעלה את התמונה…";photo=(await api("POST",picked,null,"/api/photo")).photo;picked=null;$("#sMsg").textContent="";}
