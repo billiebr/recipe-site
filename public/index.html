@@ -51,6 +51,9 @@ h1 .dot{color:var(--tomato,#e0482f)}
 .search::-webkit-search-cancel-button{display:none}
 .clear{position:absolute;inset-inline-end:8px;width:34px;height:34px;border-radius:50%;border:0;background:var(--soft);cursor:pointer;font-size:1rem;line-height:1}
 .kbd{position:absolute;inset-inline-end:14px;font-size:.78rem;font-weight:700;color:var(--muted);border:1.5px solid var(--line);border-radius:5px;padding:0 6px;pointer-events:none}
+.search-mode{display:inline-flex;align-self:flex-start;gap:3px;padding:3px;border:2px solid var(--line);border-radius:999px;background:var(--card)}
+.search-mode button{border:0;background:transparent;border-radius:999px;padding:5px 14px;font-weight:800;font-size:.86rem;color:var(--muted);cursor:pointer}
+.search-mode button.on{background:var(--ink);color:var(--paper)}
 .result-line{font-size:.92rem;font-weight:600;color:var(--muted);min-height:1.2em}
 .result-line b{color:var(--ink)}
 mark{background:var(--lemon);color:#2b1d30;border-radius:3px;padding:0 1px}
@@ -322,6 +325,7 @@ button.amt:focus-visible{outline:2px solid var(--eggplant);outline-offset:2px}
       <button id="clr" class="clear" type="button" aria-label="ניקוי החיפוש" hidden>✕</button>
       <span id="kbd" class="kbd" aria-hidden="true">/</span>
     </div>
+    <div class="search-mode" role="group" aria-label="סוג החיפוש"><button type="button" data-mode="free">חיפוש חופשי</button><button type="button" data-mode="ing">לפי מצרכים שיש לי</button></div>
     <nav class="shelf" id="tabs" aria-label="קטגוריות"></nav>
     <div class="result-line" id="resultLine" aria-live="polite"></div>
   </div>
@@ -371,7 +375,19 @@ const SKIP=/[\u0591-\u05C7״"׳'`]/;
 const FINAL={"ך":"כ","ם":"מ","ן":"נ","ף":"פ","ץ":"צ"};
 const ncf=c=>FINAL[c]||c.toLowerCase();
 function norm(s){let o="";for(const c of String(s??"")){if(!SKIP.test(c))o+=ncf(c);}return o.replace(/\s+/g," ").trim();}
-function terms(){return norm(query).split(" ").filter(Boolean);}
+/* Two ways to search: free text (every word must appear somewhere), or by ingredients on hand:
+   items separated by commas ("גזר, תפוח אדמה"), looked up in the ingredient lines only. */
+let ingMode=false;try{ingMode=localStorage.getItem("recipes.searchMode")==="ing";}catch{}
+const ingItems=()=>query.split(/[,،;\n]+| ו(?=\S)/).map(norm).filter(Boolean);
+function terms(){return ingMode?ingItems():norm(query).split(" ").filter(Boolean);}
+const ingText=r=>r._ing||(r._ing=(r.ingredients||[]).map(norm));
+/* Light Hebrew stemming so singular finds plural: "תפוח אדמה" finds "תפוחי אדמה", "עגבנייה" finds "עגבניות".
+   Every word of the item must appear in the same ingredient line. */
+const stem=w=>w.length>3?w.replace(/(ים|ות|יה|י|ה)$/,""):w;
+const stems=t=>t.split(" ").filter(Boolean).map(stem);
+const lineHas=(x,t)=>stems(t).every(w=>x.includes(w));
+const ingHas=(r,t)=>ingText(r).some(x=>lineHas(x,t));
+const ingScore=(r,ts)=>ts.filter(t=>ingHas(r,t)).length;
 /* Wrap every match of the search terms in <mark>, mapping positions back to the original text. */
 function hl(text,ts){
   text=String(text??"");if(!ts.length)return esc(text);
@@ -389,13 +405,18 @@ const plainHe=t=>String(t??"").replace(/[\uFB1D-\uFB4F]/g,c=>c.normalize("NFKC")
 function index(r){
   for(const f of ["title","intro","notes","author","time","servings","category"])if(r[f])r[f]=plainHe(r[f]);
   for(const f of ["ingredients","steps"])if(Array.isArray(r[f]))r[f]=r[f].map(plainHe);
-  r._t=norm(r.title);
+  r._t=norm(r.title);delete r._ing;
   r._all=norm([r.title,r.category,...tagsOf(r),r.intro,r.author,r.notes,isVegan(r)?"טבעוני":"",...(r.ingredients||[]),...(r.steps||[])].join(" \n "));
   return r;
 }
-function matches(r,ts){return ts.every(t=>r._all.includes(t));}
+function matches(r,ts){return ingMode?ingScore(r,ts)>0:ts.every(t=>r._all.includes(t));}
 /* Where else did it match? Show the first ingredient or step that holds a term the title lacks. */
 function hitLine(r,ts){
+  if(ingMode){
+    const lines=(r.ingredients||[]).filter(x=>ts.some(t=>lineHas(norm(x),t))).slice(0,3),hs=ts.flatMap(stems);
+    const miss=ts.length>1?query.split(/[,،;\n]+| ו(?=\S)/).map(x=>x.trim()).filter(x=>norm(x)&&!ingHas(r,norm(x))):[];
+    return `<p class="hit"><em>${lines.length>1?"מצרכים":"מצרך"}:</em> ${lines.map(x=>x.split(/(\s+)/).map(w=>w.trim()&&hs.some(h=>norm(w).includes(h))?`<mark>${esc(w)}</mark>`:esc(w)).join("")).join(" · ")}${miss.length?`<br><em>חסר:</em> ${esc(miss.join(", "))}`:""}</p>`;
+  }
   const missing=ts.filter(t=>!r._t.includes(t));if(!missing.length)return "";
   const ing=(r.ingredients||[]).find(x=>missing.some(t=>norm(x).includes(t)));
   if(ing)return `<p class="hit"><em>מצרך:</em> ${hl(ing,ts)}</p>`;
@@ -451,12 +472,16 @@ function render(){
   $("#clr").hidden=!query;$("#kbd").hidden=!!query;
 
   let list=pool.filter(r=>cat==="הכל"||(cat===FAV?r.fav:isTag(cat)?tagsOf(r).includes(tagOf(cat)):catOf(r)===cat));
-  if(ts.length)list.sort((a,b)=>(ts.every(t=>b._t.includes(t))-ts.every(t=>a._t.includes(t)))||byNew(a,b));else list.sort(byNew);
+  if(ts.length&&ingMode)list.sort((a,b)=>(ingScore(b,ts)-ingScore(a,ts))||((a.ingredients||[]).length-(b.ingredients||[]).length)||byNew(a,b));
+  else if(ts.length)list.sort((a,b)=>(ts.every(t=>b._t.includes(t))-ts.every(t=>a._t.includes(t)))||byNew(a,b));else list.sort(byNew);
 
   const rl=$("#resultLine");
   if(ts.length){
     const inCat=cat==="הכל"?"":inWhere(cat);
-    rl.innerHTML=list.length?`נמצאו <b>${list.length}</b> מתכונים עבור ״${esc(query.trim())}״${inCat}`:`לא נמצאו מתכונים עבור ״${esc(query.trim())}״${inCat}`;
+    const all=ingMode&&ts.length>1?list.filter(r=>ingScore(r,ts)===ts.length).length:0;
+    rl.innerHTML=ingMode
+      ?(list.length?`נמצאו <b>${list.length}</b> מתכונים עם ${esc(query.trim().replace(/[,،;]\s*$/,""))}${ts.length>1?` · <b>${all}</b> עם כולם (מופיעים ראשונים)`:""}${inCat}`:`אין מתכון עם ${esc(query.trim())}${inCat}`)
+      :(list.length?`נמצאו <b>${list.length}</b> מתכונים עבור ״${esc(query.trim())}״${inCat}`:`לא נמצאו מתכונים עבור ״${esc(query.trim())}״${inCat}`);
   }else rl.innerHTML=cat==="הכל"?"":`מציג <b>${list.length}</b> מתכונים${inWhere(cat)}`;
   rl.hidden=!rl.innerHTML;
 
@@ -466,7 +491,7 @@ function render(){
   }
   if(!list.length){
     const elsewhere=ts.length&&cat!=="הכל"&&pool.length;
-    g.innerHTML=`<div class="empty"><strong>${ts.length?"לא מצאתי":cat===FAV?"עוד אין מועדפים":"עוד אין כאן כלום"}</strong>${elsewhere?`יש ${pool.length} תוצאות בקטגוריות אחרות.<br><button class="btn" data-cat="הכל" style="margin-top:14px">חיפוש בכל הקטגוריות</button>`:ts.length?"נסו מילה אחרת, או חלק ממילה (למשל ״עוג״ במקום ״עוגיות״).":cat===FAV?"פתחו מתכון ולחצו על הכוכב שבראש הדף כדי להוסיף אותו למועדפים.":isTag(cat)?`פתחו מתכון, לחצו ״עריכה״ וסמנו את התגית ״${esc(tagOf(cat))}״.`:"בחרו קטגוריה אחרת, או הוסיפו מתכון חדש."}</div>`;return;
+    g.innerHTML=`<div class="empty"><strong>${ts.length?"לא מצאתי":cat===FAV?"עוד אין מועדפים":"עוד אין כאן כלום"}</strong>${elsewhere?`יש ${pool.length} תוצאות בקטגוריות אחרות.<br><button class="btn" data-cat="הכל" style="margin-top:14px">חיפוש בכל הקטגוריות</button>`:ts.length?(ingMode?"נסו מצרך אחר, או חלק מהמילה (למשל ״בצל״ ולא ״בצלים״). מפרידים בין מצרכים בפסיק.":"נסו מילה אחרת, או חלק ממילה (למשל ״עוג״ במקום ״עוגיות״)."):cat===FAV?"פתחו מתכון ולחצו על הכוכב שבראש הדף כדי להוסיף אותו למועדפים.":isTag(cat)?`פתחו מתכון, לחצו ״עריכה״ וסמנו את התגית ״${esc(tagOf(cat))}״.`:"בחרו קטגוריה אחרת, או הוסיפו מתכון חדש."}</div>`;return;
   }
   if(cat==="הכל"&&!ts.length){
     g.innerHTML=cats.map(c=>{const rs=list.filter(r=>catOf(r)===c);const[bg]=styleOf(c);
@@ -481,6 +506,10 @@ $("#q").oninput=e=>{const was=query;query=e.target.value;if(!was.trim()&&query.t
 $("#q").onkeydown=e=>{if(e.key==="Escape"&&query){e.stopPropagation();clearSearch();}};
 function clearSearch(){query="";$("#q").value="";render();$("#q").focus();}
 $("#clr").onclick=clearSearch;
+function paintMode(){document.querySelectorAll(".search-mode button").forEach(b=>{const on=(b.dataset.mode==="ing")===ingMode;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});
+  $("#q").placeholder=ingMode?"מה יש לך? למשל: גזר, תפוח אדמה":"חיפוש לפי שם, מצרך או קטגוריה";}
+document.querySelectorAll(".search-mode button").forEach(b=>b.onclick=()=>{ingMode=b.dataset.mode==="ing";try{localStorage.setItem("recipes.searchMode",ingMode?"ing":"free");}catch{}paintMode();render();$("#q").focus();});
+paintMode();
 document.addEventListener("keydown",e=>{if(e.key==="/"&&!$("#ov")&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();$("#q").focus();}});
 $("#grid").addEventListener("click",e=>{const b=e.target.closest(".card");if(b)openRecipe(b.dataset.id);});
 $("#addBtn").onclick=()=>openForm(null);
@@ -852,13 +881,13 @@ function openRecipe(id){
   $("#fav").onclick=()=>toggleFav(r);
   if($("#fillAmt"))$("#fillAmt").onclick=async()=>{
     $("#fillAmt").disabled=true;$("#fillMsg").textContent="מחשב כמויות…";
-    try{const {_t,_all,...plain}=r;const {recipe:add}=await api("POST",{fillAmounts:plain,categories:allCats()},null,"/api/import");
+    try{const {_t,_all,_ing,...plain}=r;const {recipe:add}=await api("POST",{fillAmounts:plain,categories:allCats()},null,"/api/import");
       openForm({...r,ingredients:add.ingredients,servings:add.servings||r.servings,_filled:true});}
     catch(err){$("#fillAmt").disabled=false;$("#fillMsg").textContent=err.message;}
   };
   if($("#trAmt"))$("#trAmt").onclick=async()=>{
     $("#trAmt").disabled=true;$("#trMsg").textContent="מתרגם… זה יכול לקחת כמה שניות.";
-    try{const {_t,_all,...plain}=r;const {recipe:he}=await api("POST",{translate:plain,categories:allCats()},null,"/api/import");
+    try{const {_t,_all,_ing,...plain}=r;const {recipe:he}=await api("POST",{translate:plain,categories:allCats()},null,"/api/import");
       openForm({...r,title:he.title,intro:he.intro,servings:he.servings,time:he.time,ingredients:he.ingredients,steps:he.steps,notes:he.notes,_translated:true});}
     catch(err){$("#trAmt").disabled=false;$("#trMsg").textContent=err.message;}
   };
@@ -877,7 +906,7 @@ async function toggleFav(r){
   const paint=on=>{btn.classList.toggle("on",on);btn.setAttribute("aria-pressed",on);const t=on?"הסרה מהמועדפים":"הוספה למועדפים";btn.title=t;btn.setAttribute("aria-label",t);};
   paint(next);btn.disabled=true;
   try{
-    const {_t,_all,...plain}=r;
+    const {_t,_all,_ing,...plain}=r;
     const {recipe}=await api("POST",{...plain,fav:next});
     Object.assign(r,index(recipe));render();
   }catch(e){paint(!next);alertSoft(e.message);}
@@ -892,7 +921,7 @@ async function toggleTag(r,t){
   const paint=v=>{btn.classList.toggle("on",v);btn.setAttribute("aria-pressed",v);};
   paint(on);btns.forEach(b=>b.disabled=true);$("#tagMsg").textContent="";
   try{
-    const {_t,_all,...plain}=r;
+    const {_t,_all,_ing,...plain}=r;
     const {recipe}=await api("POST",{...plain,tags:next});
     Object.assign(r,index(recipe));render();
   }catch(e){paint(!on);$("#tagMsg").textContent=e.message||"השמירה נכשלה. נסו שוב.";}
