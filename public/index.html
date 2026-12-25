@@ -368,7 +368,6 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const lines=t=>String(t||"").split("\n").map(s=>s.trim()).filter(Boolean);
 
-try{cat=localStorage.getItem("recipes.cat")||"הכל";}catch{}
 
 /* Search normalisation: ignore niqqud, quote marks, case and final letters, so "עוף" finds "עופות" and "קציצות" finds "קְצִיצוֹת". */
 const SKIP=/[\u0591-\u05C7״"׳'`]/;
@@ -427,7 +426,8 @@ function hitLine(r,ts){
 
 function catOrder(c){const i=CATS.indexOf(c);return i<0?CATS.length:i;}
 function allCats(){const extra=[...new Set(recipes.map(r=>r.category).filter(c=>c&&!CATS.includes(c)))];return [...CATS,...extra];}
-const byNew=(a,b)=>(b.createdAt||0)-(a.createdAt||0);
+/* Recipes are listed in alphabetical order (Hebrew), numbers and Latin letters after. */
+const byName=(a,b)=>String(a.title||"").localeCompare(String(b.title||""),"he",{numeric:true});
 const catOf=r=>r.category||"שונות";
 
 const CAM=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -472,8 +472,8 @@ function render(){
   $("#clr").hidden=!query;$("#kbd").hidden=!!query;
 
   let list=pool.filter(r=>cat==="הכל"||(cat===FAV?r.fav:isTag(cat)?tagsOf(r).includes(tagOf(cat)):catOf(r)===cat));
-  if(ts.length&&ingMode)list.sort((a,b)=>(ingScore(b,ts)-ingScore(a,ts))||((a.ingredients||[]).length-(b.ingredients||[]).length)||byNew(a,b));
-  else if(ts.length)list.sort((a,b)=>(ts.every(t=>b._t.includes(t))-ts.every(t=>a._t.includes(t)))||byNew(a,b));else list.sort(byNew);
+  if(ts.length&&ingMode)list.sort((a,b)=>(ingScore(b,ts)-ingScore(a,ts))||((a.ingredients||[]).length-(b.ingredients||[]).length)||byName(a,b));
+  else if(ts.length)list.sort((a,b)=>(ts.every(t=>b._t.includes(t))-ts.every(t=>a._t.includes(t)))||byName(a,b));else list.sort(byName);
 
   const rl=$("#resultLine");
   if(ts.length){
@@ -500,7 +500,7 @@ function render(){
     g.innerHTML=`<div class="grid">${list.map(r=>card(r,ts)).join("")}</div>`;
   }
 }
-function setCat(c){cat=c;try{localStorage.setItem("recipes.cat",c);}catch{}render();window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});}
+function setCat(c){cat=c;render();window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(b&&!b.closest("#modal"))setCat(b.dataset.cat);});
 $("#q").oninput=e=>{const was=query;query=e.target.value;if(!was.trim()&&query.trim()&&cat!=="הכל")cat="הכל";render();};
 $("#q").onkeydown=e=>{if(e.key==="Escape"&&query){e.stopPropagation();clearSearch();}};
