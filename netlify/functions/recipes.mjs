@@ -8,6 +8,8 @@ import { json, checkPassword } from "../lib/auth.mjs";
 import { PHOTO_ID, deletePhoto } from "../lib/photos.mjs";
 import { plainHebrew } from "../lib/text.mjs";
 
+// Older tags folded into newer ones.
+const TAG_MERGE = { "פסח": "חגים", "שבועות": "חגים" };
 const FIELDS = ["title", "category", "time", "servings", "author", "source", "intro", "notes"];
 function clean(input, prev = {}) {
   const r = {};
@@ -19,7 +21,7 @@ function clean(input, prev = {}) {
     else if (typeof prev[f] === "boolean") r[f] = prev[f];
   }
   // tags: a list of short labels (occasions, people), or left out to keep the saved ones.
-  if (Array.isArray(input.tags)) r.tags = [...new Set(input.tags.map(t => plainHebrew(t).slice(0, 40).trim()).filter(Boolean))].slice(0, 20);
+  if (Array.isArray(input.tags)) r.tags = [...new Set(input.tags.map(t => plainHebrew(t).slice(0, 40).trim()).map(t => TAG_MERGE[t] || t).filter(Boolean))].slice(0, 20);
   else if (Array.isArray(prev.tags)) r.tags = prev.tags;
   // photo: a stored photo id, "" to remove it, or left out to keep the saved one.
   if (typeof input.photo === "string" && (input.photo === "" || PHOTO_ID.test(input.photo))) { if (input.photo) r.photo = input.photo; }

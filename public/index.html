@@ -196,9 +196,9 @@ img{max-width:100%}
 .chip.tag-chip.on{border-style:solid}
 .tag{font-size:.78rem;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--c);color:var(--t)}
 .meta span.tag{background:var(--c);border-radius:999px}
-.tag-row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:-6px 0 16px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tag-row{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;margin:-6px -12px 16px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .tag-row::-webkit-scrollbar{display:none}
-.tag-row .tg{flex:none;display:inline-flex;align-items:center;min-height:28px;padding:2px 7px;border-radius:999px;border:1.5px dashed var(--c);background:transparent;color:var(--ink);font-size:.74rem;font-weight:800;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.tag-row .tg{flex:none;display:inline-flex;align-items:center;min-height:28px;padding:2px 5px;border-radius:999px;border:1.5px dashed var(--c);background:transparent;color:var(--ink);font-size:.7rem;font-weight:800;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
 .tag-row .tg.on{background:var(--c);color:var(--t);border-style:solid}
 .tag-row .tg:disabled{cursor:progress}
 .tag-msg{display:block;margin:-10px 0 12px}
@@ -333,11 +333,13 @@ button.amt:focus-visible{outline:2px solid var(--eggplant);outline-offset:2px}
 </div>
 <script>
 /* Tags: occasions and people, on top of the one category. A recipe can carry several. */
-const TAGS=["לשישי","פסח","שבועות","משפחת תשובה","חברים"];
-const TAG_STYLE={"לשישי":["#8a5a2b","#fff7ee"],"פסח":["#2d5d9b","#eef5ff"],"שבועות":["#3b8f5a","#f0fff5"],"משפחת תשובה":["#6b3a72","#fbefff"],"חברים":["#c2412d","#fff3ee"]};
+const TAGS=["הבא בתור","לשישי","חגים","משפחת תשובה","תשובס","חברים"];
+const TAG_STYLE={"הבא בתור":["#1f6f8b","#f1fbff"],"לשישי":["#8a5a2b","#fff7ee"],"חגים":["#2d5d9b","#eef5ff"],"משפחת תשובה":["#6b3a72","#fbefff"],"תשובס":["#3b8f5a","#f0fff5"],"חברים":["#c2412d","#fff3ee"]};
+/* Older tags folded into newer ones: פסח and שבועות are now חגים. */
+const TAG_MERGE={"פסח":"חגים","שבועות":"חגים"};
 const tagStyle=t=>TAG_STYLE[t]||["#6c6270","#ffffff"];
 const TAG="#", isTag=c=>String(c).startsWith(TAG), tagOf=c=>String(c).slice(TAG.length);
-const tagsOf=r=>Array.isArray(r.tags)?r.tags:[];
+const tagsOf=r=>Array.isArray(r.tags)?[...new Set(r.tags.map(t=>TAG_MERGE[t]||t))]:[];
 function allTags(){const extra=[...new Set(recipes.flatMap(tagsOf).filter(t=>!TAGS.includes(t)))];return [...TAGS,...extra];}
 const CATS=["עיקריות","מנות ראשונות","סלטים","מרקים","תוספות","מאפים ולחמים","עוגות וקינוחים","נשנושים","ארוחת בוקר","רטבים וממרחים","משקאות","כבושים"];
 /* produce palette: [background, text, pattern] */
